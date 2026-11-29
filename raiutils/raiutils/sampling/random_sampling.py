@@ -1,8 +1,10 @@
 # Copyright (c) Microsoft Corporation
 # Licensed under the MIT License.
 
+from numbers import Integral
 from typing import Optional
 
+import numpy as np
 import pandas as pd
 from sklearn.model_selection import train_test_split
 
@@ -38,11 +40,12 @@ def generate_random_sample(
         raise UserConfigValidationException(
             "Expecting a string for target_column.")
 
-    if not isinstance(number_samples, int):
+    if (isinstance(number_samples, (bool, np.timedelta64)) or
+            not isinstance(number_samples, Integral)):
         raise UserConfigValidationException(
             "Expecting an integer for number_samples.")
 
-    if not isinstance(is_classification, bool):
+    if not isinstance(is_classification, (bool, np.bool_)):
         raise UserConfigValidationException(
             "Expecting a boolean for is_classification.")
 
@@ -55,6 +58,7 @@ def generate_random_sample(
         raise UserConfigValidationException(
             "The number_samples should be greater than zero.")
 
+    number_samples = int(number_samples)
     n_samples = len(dataset)
     if n_samples <= number_samples:
         return dataset

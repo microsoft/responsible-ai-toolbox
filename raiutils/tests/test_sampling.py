@@ -3,7 +3,9 @@
 
 import numpy as np
 import pandas as pd
+import pytest
 
+from raiutils.exceptions import UserConfigValidationException
 from raiutils.sampling import generate_random_sample
 
 
@@ -94,3 +96,92 @@ class TestRandomSampling:
             original_data=dataset,
             sampled_data=same_dataset,
             num_requested_samples=5000)
+
+    @pytest.mark.parametrize(
+        "number_samples, expected_number_samples",
+        [
+            (np.int64(500), 500),
+            (np.int32(500), 500),
+            (np.uint16(500), 500),
+            (np.uint64(500), 500),
+            (np.uint8(200), 200),
+        ])
+    def test_generate_random_sample_accepts_numpy_integer(
+            self, number_samples, expected_number_samples):
+        dataset, target_column_name, _ = self.generate_dataset()
+        expected = generate_random_sample(
+            dataset=dataset, target_column=target_column_name,
+            number_samples=expected_number_samples)
+        actual = generate_random_sample(
+            dataset=dataset, target_column=target_column_name,
+            number_samples=number_samples)
+
+        assert len(actual) == expected_number_samples
+        assert actual.equals(expected)
+
+    def test_generate_random_sample_accepts_numpy_boolean(self):
+        dataset, target_column_name, classes = self.generate_dataset(
+            is_classification=True)
+        sampled_dataset = generate_random_sample(
+            dataset=dataset, target_column=target_column_name,
+            number_samples=500,
+            is_classification=np.bool_(True))
+        expected = generate_random_sample(
+            dataset=dataset, target_column=target_column_name,
+            number_samples=500,
+            is_classification=True)
+
+        assert len(sampled_dataset) == 500
+        assert sampled_dataset.equals(expected)
+        for some_class in classes:
+            assert some_class in sampled_dataset['target_column'].values
+
+    @pytest.mark.parametrize(
+        "number_samples",
+        [
+            True,
+            False,
+            np.bool_(True),
+            2.0,
+            "5",
+            None,
+            np.timedelta64(5),
+            np.timedelta64(5, "ns"),
+            np.timedelta64(5, "D"),
+            np.timedelta64("NaT"),
+        ])
+    def test_generate_random_sample_rejects_non_integer_count(
+            self, number_samples):
+        dataset, target_column_name, _ = self.generate_dataset()
+
+        with pytest.raises(
+                UserConfigValidationException,
+                match="Expecting an integer for number_samples"):
+            generate_random_sample(
+                dataset=dataset, target_column=target_column_name,
+                number_samples=number_samples)
+
+    @pytest.mark.parametrize("number_samples", [0, -1, np.int64(0)])
+    def test_generate_random_sample_rejects_non_positive_count(
+            self, number_samples):
+        dataset, target_column_name, _ = self.generate_dataset()
+
+        with pytest.raises(
+                UserConfigValidationException,
+                match="should be greater than zero"):
+            generate_random_sample(
+                dataset=dataset, target_column=target_column_name,
+                number_samples=number_samples)
+
+    @pytest.mark.parametrize("is_classification", [1, "yes", None])
+    def test_generate_random_sample_rejects_non_boolean_classification(
+            self, is_classification):
+        dataset, target_column_name, _ = self.generate_dataset()
+
+        with pytest.raises(
+                UserConfigValidationException,
+                match="Expecting a boolean for is_classification"):
+            generate_random_sample(
+                dataset=dataset, target_column=target_column_name,
+                number_samples=500,
+                is_classification=is_classification)
