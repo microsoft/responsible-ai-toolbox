@@ -27,6 +27,9 @@ this file to understand what changed.
     forecasting time-series menus from being clipped by their container.
   - Fix the tabular release notebook environment's PyTorch/MKL incompatibility
     and check PyTorch imports before running notebook tests.
+  - Embed dashboard configuration and model data in served dashboard pages as
+    escaped string literals, so values such as feature names that contain
+    backticks, `${` or `</script>` are handled as data.
 - other
 
 ## v0.37.0
