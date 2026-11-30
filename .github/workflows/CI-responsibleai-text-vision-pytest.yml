@@ -9,6 +9,7 @@ on:
       - "responsibleai_text/**"
       - "responsibleai_vision/**"
       - ".github/workflows/CI-responsibleai-text-vision-pytest.yml"
+      - ".github/workflows/release-rai-vision.yml"
 
 jobs:
   ci-responsibleai-text-vision-python:
