@@ -17,6 +17,22 @@ invalid_feature_flights_error = \
     "using ampersand (&)."
 
 
+def _to_js_string_literal(text):
+    """Encode text as a JavaScript string literal for an inline script.
+
+    json.dumps escapes quotes, backslashes and control characters, and also
+    U+2028 and U+2029 because ensure_ascii is on. Escaping <, > and & stops
+    the text from closing the script element or starting an HTML comment.
+
+    :param text: The text to encode.
+    :type text: str
+    :return: A double-quoted JavaScript string literal.
+    :rtype: str
+    """
+    return json.dumps(text).replace('<', '\\u003c').replace(
+        '>', '\\u003e').replace('&', '\\u0026')
+
+
 class InLineScript(HTMLParser):
     def __init__(self, load_widget_file):
         HTMLParser.__init__(self)
@@ -141,13 +157,17 @@ class Dashboard(object):
             content = f.read()
             content = content.replace(
                 "__rai_app_id__", f'rai_widget_{self.id}')
+            # Embed the data as escaped string literals rather than template
+            # literals, so that values such as feature names are always
+            # treated as data.
             content = content.replace(
-                '"__rai_config__"', f'`{json.dumps(self.config)}`')
+                '"__rai_config__"',
+                _to_js_string_literal(json.dumps(self.config)))
             model_data = json.dumps(self.model_data,
                                     default=serialize_json_safe)
             content = content.replace(
                 '"__rai_model_data__"',
-                f'`{model_data}`')
+                _to_js_string_literal(model_data))
             return content
 
     def add_url_rule(self, func, route, methods):
