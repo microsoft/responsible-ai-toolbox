@@ -8,6 +8,7 @@ from unittest.mock import Mock
 import pytest
 from flask import Flask
 
+from raiutils.data_processing import serialize_json_safe
 from raiwidgets.dashboard import Dashboard, InLineScript
 
 
@@ -72,6 +73,7 @@ def test_dashboard_embeds_data_as_escaped_string_literals(
     # Text that would end or interpolate a template literal, or end the
     # script element, if it were embedded without escaping.
     feature_name = '${document.title}`);"\\</script><!--&'
+    features = [feature_name, "1971\u201372 season"]
     (tmp_path / "index.html").write_text(
         '<!DOCTYPE html>\n<html><body>'
         '<script src="main.js" type="module"></script></body></html>',
@@ -90,7 +92,8 @@ def test_dashboard_embeds_data_as_escaped_string_literals(
 
     dashboard = Dashboard(
         dashboard_type="ResponsibleAIDashboard",
-        model_data={"features": [feature_name, "age"]},
+        # The dashboards escape string values with serialize_json_safe.
+        model_data=serialize_json_safe({"features": features}),
         public_ip="127.0.0.1",
         port=5000,
         locale="en",
@@ -103,4 +106,4 @@ def test_dashboard_embeds_data_as_escaped_string_literals(
     literals = dict(re.findall(
         r'(JSON|json5)\.parse\(("(?:[^"\\]|\\.)*")\)', html))
     assert json.loads(json.loads(literals["JSON"])) == dashboard.config
-    assert json.loads(json.loads(literals["json5"])) == dashboard.model_data
+    assert json.loads(json.loads(literals["json5"])) == {"features": features}

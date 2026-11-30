@@ -5,6 +5,7 @@
 
 import json
 import os
+import re
 import uuid
 from html.parser import HTMLParser
 
@@ -15,6 +16,30 @@ from raiwidgets.interfaces import WidgetRequestResponseConstants
 invalid_feature_flights_error = \
     "feature_flights should be of type string. Separate multiple flights " \
     "using ampersand (&)."
+
+_JSON_ESCAPE_PATTERN = re.compile(r'\\(u[0-9a-fA-F]{4}|["\\/bfnrt])')
+_JSON_ESCAPES = {'"': '"', '\\': '\\', '/': '/', 'b': '\b', 'f': '\f',
+                 'n': '\n', 'r': '\r', 't': '\t'}
+
+
+def _decode_json_escapes(text):
+    """Decode the JSON escape sequences in text once.
+
+    serialize_json_safe escapes string values in advance, so the model data
+    needs one more level of decoding before the dashboard parses it. The page
+    used to get this from embedding the data in a template literal.
+
+    :param text: The text to decode.
+    :type text: str
+    :return: The decoded text.
+    :rtype: str
+    """
+    def decode(match):
+        escape = match.group(1)
+        if escape.startswith('u'):
+            return chr(int(escape[1:], 16))
+        return _JSON_ESCAPES[escape]
+    return _JSON_ESCAPE_PATTERN.sub(decode, text)
 
 
 def _to_js_string_literal(text):
@@ -159,7 +184,9 @@ class Dashboard(object):
                 "__rai_app_id__", f'rai_widget_{self.id}')
             # Embed the data as escaped string literals rather than template
             # literals, so that values such as feature names are always
-            # treated as data.
+            # treated as data. The model data is decoded once first, as the
+            # template literal did, because serialize_json_safe escapes its
+            # string values.
             content = content.replace(
                 '"__rai_config__"',
                 _to_js_string_literal(json.dumps(self.config)))
@@ -167,7 +194,7 @@ class Dashboard(object):
                                     default=serialize_json_safe)
             content = content.replace(
                 '"__rai_model_data__"',
-                _to_js_string_literal(model_data))
+                _to_js_string_literal(_decode_json_escapes(model_data)))
             return content
 
     def add_url_rule(self, func, route, methods):
