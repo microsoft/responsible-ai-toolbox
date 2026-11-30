@@ -61,6 +61,19 @@ class CohortFilter:
                        will be applied.
         :type column: str
         """
+        if isinstance(arg, list):
+            converted_arg = [
+                np.generic.item(entry)
+                # np.timedelta64 is not a supported numeric filter value.
+                if (isinstance(entry, (np.integer, np.floating)) and
+                    not isinstance(entry, np.timedelta64))
+                else entry
+                for entry in arg
+            ]
+            if any(type(original) is not type(converted)
+                   for original, converted in zip(arg, converted_arg)):
+                arg = converted_arg
+
         self._validate_cohort_filter_parameters(
             method=method,
             arg=arg,

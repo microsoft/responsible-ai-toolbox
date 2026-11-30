@@ -29,6 +29,15 @@ def get_toy_regression_dataset():
         columns=["age", "target"])
 
 
+class _ListSubclass(list):
+    pass
+
+
+class _Float64Subclass(np.float64):
+    def item(self):
+        raise AssertionError("overridden item() should not be called")
+
+
 class TestCohortFilter:
     @pytest.mark.parametrize('other', [None, 1, Cohort('Cohort')])
     def test_cohort_filter_not_equal_to_other_types(self, other):
@@ -77,6 +86,112 @@ class TestCohortFilter:
                 match="Empty list supplied for arg."):
             CohortFilter(method=CohortFilterMethods.METHOD_GREATER,
                          arg=[], column="age")
+
+    @pytest.mark.parametrize('method',
+                             CohortFilterMethods.SINGLE_VALUE_METHODS)
+    @pytest.mark.parametrize(
+        'numpy_type, expected_type',
+        [(np.int32, int), (np.int64, int), (np.uint8, int),
+         (np.float32, float), (np.float64, float)])
+    def test_cohort_filter_normalizes_numpy_scalar_single_value_methods(
+            self, method, numpy_type, expected_type):
+        cohort_filter = CohortFilter(
+            method=method, arg=[numpy_type(1)], column='age')
+        cohort = Cohort(name='Cohort')
+        cohort.add_cohort_filter(cohort_filter)
+
+        assert type(cohort_filter.arg[0]) is expected_type
+        assert Cohort.from_json(cohort.to_json()) == cohort
+
+    @pytest.mark.parametrize(
+        'numpy_type, expected_type',
+        [(np.int32, int), (np.int64, int), (np.uint8, int),
+         (np.float32, float), (np.float64, float)])
+    def test_cohort_filter_normalizes_numpy_scalar_range_method(
+            self, numpy_type, expected_type):
+        cohort_filter = CohortFilter(
+            method=CohortFilterMethods.METHOD_RANGE,
+            arg=[numpy_type(1), numpy_type(2)], column='age')
+        cohort = Cohort(name='Cohort')
+        cohort.add_cohort_filter(cohort_filter)
+
+        assert all(type(entry) is expected_type
+                   for entry in cohort_filter.arg)
+        assert Cohort.from_json(cohort.to_json()) == cohort
+
+    def test_cohort_filter_bypasses_overridden_numpy_scalar_item(self):
+        cohort_filter = CohortFilter(
+            method=CohortFilterMethods.METHOD_LESS,
+            arg=[_Float64Subclass(1.5)], column='age')
+        cohort = Cohort(name='Cohort')
+        cohort.add_cohort_filter(cohort_filter)
+
+        assert type(cohort_filter.arg[0]) is float
+        assert Cohort.from_json(cohort.to_json()) == cohort
+
+    def test_cohort_filter_normalizes_pandas_column_bounds(self):
+        test_data = get_toy_binary_classification_dataset()
+        minimum = test_data.age.min()
+        maximum = test_data.age.max()
+        cohort_filters = [
+            CohortFilter(CohortFilterMethods.METHOD_GREATER,
+                         [minimum], 'age'),
+            CohortFilter(CohortFilterMethods.METHOD_RANGE,
+                         [minimum, maximum], 'age')
+        ]
+
+        for cohort_filter in cohort_filters:
+            assert all(type(entry) is int for entry in cohort_filter.arg)
+            cohort_filter._validate_with_test_data(
+                test_data=test_data,
+                target_column='target',
+                categorical_features=[])
+
+    def test_cohort_filter_normalizes_numpy_includes_for_serialization(self):
+        cohort_filter = CohortFilter(
+            CohortFilterMethods.METHOD_INCLUDES,
+            [np.int64(1), np.uint8(2)], 'age')
+        cohort = Cohort(name='Cohort')
+        cohort.add_cohort_filter(cohort_filter)
+
+        assert all(type(entry) is int for entry in cohort_filter.arg)
+        assert Cohort.from_json(cohort.to_json()) == cohort
+
+    def test_cohort_filter_does_not_modify_caller_list(self):
+        arg = [np.int64(1), np.float32(2)]
+
+        cohort_filter = CohortFilter(
+            CohortFilterMethods.METHOD_RANGE, arg, 'age')
+
+        assert type(arg[0]) is np.int64
+        assert type(arg[1]) is np.float32
+        assert type(cohort_filter.arg[0]) is int
+        assert type(cohort_filter.arg[1]) is float
+
+    @pytest.mark.parametrize('arg_type', [list, _ListSubclass])
+    def test_cohort_filter_preserves_unconverted_list(self, arg_type):
+        arg = arg_type([1, 2])
+
+        cohort_filter = CohortFilter(
+            CohortFilterMethods.METHOD_RANGE, arg, 'age')
+
+        assert cohort_filter.arg is arg
+        arg.append(3)
+        assert cohort_filter.arg[-1] == 3
+
+    @pytest.mark.parametrize(
+        'method, arg_length',
+        [(method, 1)
+         for method in CohortFilterMethods.SINGLE_VALUE_METHODS] +
+        [(CohortFilterMethods.METHOD_RANGE, 2)])
+    @pytest.mark.parametrize(
+        'value',
+        [np.timedelta64(1), np.timedelta64(1, 'ns'),
+         np.timedelta64(1, 'D'), np.timedelta64('NaT'), np.bool_(True)])
+    def test_cohort_filter_rejects_numpy_non_numeric_values(
+            self, method, arg_length, value):
+        with pytest.raises(UserConfigValidationException):
+            CohortFilter(method=method, arg=[value] * arg_length, column='age')
 
     @pytest.mark.parametrize('method',
                              CohortFilterMethods.SINGLE_VALUE_METHODS)
@@ -181,6 +296,52 @@ class TestCohortFilter:
 
 
 class TestCohortFilterDataValidations:
+    def test_validate_with_test_data_numpy_index_filter(self):
+        test_data = get_toy_binary_classification_dataset()
+        arg = list(test_data.index[:2].to_numpy())
+        cohort_filter = CohortFilter(
+            method=CohortFilterMethods.METHOD_INCLUDES,
+            arg=arg,
+            column=CohortFilter.INDEX)
+
+        cohort_filter._validate_with_test_data(
+            test_data=test_data,
+            target_column='target',
+            categorical_features=[])
+        assert all(type(entry) is int for entry in cohort_filter.arg)
+
+    @pytest.mark.parametrize(
+        'value',
+        [np.timedelta64(1), np.timedelta64(1, 'ns'),
+         np.timedelta64(1, 'D'), np.timedelta64('NaT')])
+    def test_validate_with_test_data_rejects_numpy_timedelta_index_filter(
+            self, value):
+        test_data = get_toy_binary_classification_dataset()
+        cohort_filter = CohortFilter(
+            method=CohortFilterMethods.METHOD_INCLUDES,
+            arg=[value],
+            column=CohortFilter.INDEX)
+
+        with pytest.raises(UserConfigValidationException):
+            cohort_filter._validate_with_test_data(
+                test_data=test_data,
+                target_column='target',
+                categorical_features=[])
+
+    def test_validate_with_test_data_numpy_regression_error_filter(self):
+        cohort_filter = CohortFilter(
+            method=CohortFilterMethods.METHOD_RANGE,
+            arg=[np.int64(0), np.float32(2.5)],
+            column=CohortFilter.REGRESSION_ERROR)
+
+        cohort_filter._validate_with_test_data(
+            test_data=get_toy_regression_dataset(),
+            target_column='target',
+            categorical_features=[],
+            is_classification=False)
+        assert type(cohort_filter.arg[0]) is int
+        assert type(cohort_filter.arg[1]) is float
+
     def test_validate_with_test_data_high_level_validations(self):
         test_data = get_toy_binary_classification_dataset()
 
