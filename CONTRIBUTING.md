@@ -141,9 +141,14 @@ must remain on NumPy 1 even when their metadata omits that upper bound.
 Keep those versions together in downstream Docker constraints.
 
 Fairlearn remains at least 0.8 because older reductions use APIs removed in
-Pandas 2. ResponsibleAI caps LightGBM below 4.6 because its stricter feature
-validation breaks EconML causal AutoML projections. Interpret Community's
-own requirements select compatible SHAP, Interpret Core, and ml-wrappers
+Pandas 2. ResponsibleAI adapts EconML 0.15/0.16's selected classifier wrapper
+so sklearn cloning discards fitted state before causal feature projection,
+including with LightGBM 4.6+. The Pandas 1 CI stack uses LightGBM 4.6:
+Windows validation of 4.7 with Pandas 1 found a native classifier fit crash,
+reproducible without ResponsibleAI or EconML. The newer Pandas 2 stack
+can exercise newer LightGBM versions without a global runtime cap.
+Interpret Community's own requirements select compatible SHAP,
+Interpret Core, and ml-wrappers
 versions; avoid overriding that selection with unconditional exact pins.
 
 #### Run e2e tests locally with mock data
