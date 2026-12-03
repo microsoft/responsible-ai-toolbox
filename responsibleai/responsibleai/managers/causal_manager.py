@@ -7,13 +7,13 @@ from typing import Any, List, Optional, Union
 
 import numpy as np
 import pandas as pd
-from econml.solutions.causal_analysis import CausalAnalysis
 
 from raiutils.exceptions import UserConfigValidationException
 from raiutils.models import ModelTask
 from responsibleai._data_validations import validate_train_test_categories
 from responsibleai._internal.constants import (CausalManagerKeys,
                                                ListProperties, ManagerNames)
+from responsibleai._tools.causal.causal_analysis import CausalAnalysis
 from responsibleai._tools.causal.causal_config import CausalConfig
 from responsibleai._tools.causal.causal_constants import (DefaultParams,
                                                           ModelTypes)

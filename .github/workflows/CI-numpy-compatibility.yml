@@ -32,6 +32,9 @@ jobs:
       matrix:
         include:
           - numpyVersion: "1.23.5"
+            pythonVersion: "3.10"
+            dependencySet: lightgbm46
+          - numpyVersion: "1.23.5"
             pythonVersion: "3.9"
             dependencySet: legacy
           - numpyVersion: "1.26.4"
@@ -81,10 +84,20 @@ jobs:
           networkx==2.5
           numba==0.58.1
           EOF
+          elif [[ "${{ matrix.dependencySet }}" == "lightgbm46" ]]; then
+            cat >> "$constraint_file" <<EOF
+          pandas==1.5.3
+          scipy==1.10.1
+          scikit-learn==1.5.1
+          lightgbm==4.6.0
+          dice-ml==0.11
+          econml==0.16.0
+          EOF
           elif [[ "${{ matrix.dependencySet }}" == "pandas1" ]]; then
             cat >> "$constraint_file" <<EOF
           pandas==1.5.3
           dice-ml==0.11
+          lightgbm==4.6.0
           EOF
           elif [[ "${{ matrix.dependencySet }}" == "numpy2-baseline" ]]; then
             cat >> "$constraint_file" <<EOF
@@ -118,3 +131,8 @@ jobs:
       - name: Run NumPy compatibility tests
         run: |
           pytest numpy_compatibility_tests -v
+
+      - name: Test causal classifier feature projection and persistence
+        working-directory: responsibleai
+        run: |
+          pytest tests/causal/test_causal_general.py -k lightgbm_projection -v
