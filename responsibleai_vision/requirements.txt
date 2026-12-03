@@ -7,4 +7,4 @@ scipy>=1.4.1,<1.14
 semver~=2.13.0
 responsibleai>=0.37.0
 torchmetrics<1.6
-vision_explanation_methods>=0.1.2
+vision_explanation_methods>=0.1.4

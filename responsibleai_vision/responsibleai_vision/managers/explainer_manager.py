@@ -284,13 +284,13 @@ class ExplainerManager(BaseManager):
                     device = None
                 try:
                     fl, _, _, = get_drise_saliency_map(
-                        img,
-                        self._model,
-                        len(self._classes),
-                        savename=str(index),
-                        nummasks=self._num_masks,
-                        maskres=mask_res_tuple,
-                        devicechoice=device,
+                        image_location=img,
+                        save_name=str(index),
+                        num_masks=self._num_masks,
+                        mask_res=mask_res_tuple,
+                        model=self._model,
+                        num_classes=len(self._classes),
+                        device_choice=device,
                         max_figures=5000)
                 except ValueError as ve:
                     if str(ve) == 'No detections found':
