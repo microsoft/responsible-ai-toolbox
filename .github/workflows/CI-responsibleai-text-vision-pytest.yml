@@ -8,6 +8,7 @@ on:
     paths:
       - "responsibleai_text/**"
       - "responsibleai_vision/**"
+      - ".github/workflows/release-rai-vision.yml"
       - ".github/workflows/CI-responsibleai-text-vision-pytest.yml"
 
 jobs:
