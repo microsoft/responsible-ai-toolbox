@@ -14,7 +14,7 @@ export function selectRow(
     .invoke("attr", "data-item-key")
     .then((columnIndex) => {
       cy.get(`${selectorPrefix} [data-automation-key='${columnIndex}']`)
-        .contains(columnValue)
+        .contains(new RegExp(`^${Cypress._.escapeRegExp(columnValue)}$`))
         .parents(`${selectorPrefix} div[data-automationid='DetailsRow']`)
         .click({ force: true });
     });
@@ -43,7 +43,7 @@ export function assertRowSelected(
     .invoke("attr", "data-item-key")
     .then((columnIndex) => {
       cy.get(`${selectorPrefix} [data-automation-key='${columnIndex}']`)
-        .contains(columnValue)
+        .contains(new RegExp(`^${Cypress._.escapeRegExp(columnValue)}$`))
         .parents(`${selectorPrefix} div[data-automationid='DetailsRow']`)
         .should("have.attr", "aria-selected")
         .and("contain", "true");

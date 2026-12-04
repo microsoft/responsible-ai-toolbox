@@ -12,6 +12,104 @@ from .conftest import SYNTHETIC_DATA_GENDER, SYNTHETIC_DATA_LABEL
 
 class TestFeatureBalanceMeasures:
     @pytest.mark.parametrize(
+        "values",
+        [
+            pd.Series(["a", None, "b", "a", "b", "a"], dtype=object),
+            pd.Series([1.0, float("nan"), 2.0, 1.0, 2.0, 1.0]),
+            pd.Series(
+                ["a", None, "b", "a", "b", "a"], dtype="category"
+            ),
+            pd.Series(
+                ["a", pd.NA, "b", "a", "b", "a"], dtype="string"
+            ),
+            pd.Series([1, pd.NA, 2, 1, 2, 1], dtype="Int64"),
+            pd.Series(
+                [True, None, False, True, False, True], dtype=object
+            ),
+            pd.Series(
+                [
+                    pd.Timestamp("2020-01-01"),
+                    pd.NaT,
+                    pd.Timestamp("2020-01-02"),
+                    pd.Timestamp("2020-01-01"),
+                    pd.Timestamp("2020-01-02"),
+                    pd.Timestamp("2020-01-01"),
+                ]
+            ),
+            pd.Series(
+                ["a", None, "b", pd.NaT, "a", "b"], dtype=object
+            ),
+        ],
+        ids=[
+            "object-none",
+            "float-nan",
+            "category",
+            "string-na",
+            "Int64-na",
+            "bool-none",
+            "datetime-nat",
+            "object-none-nat",
+        ],
+    )
+    def test_missing_values_match_rows_removed(self, values):
+        data = pd.DataFrame(
+            {"group": values, "label": [1, 1, 0, 0, 1, 0]}
+        )
+        expected_data = data[data["group"].notna()]
+
+        actual = FeatureBalanceMeasures(
+            cols_of_interest=["group"], label_col="label", pos_label=1
+        ).measures(data)
+        expected = FeatureBalanceMeasures(
+            cols_of_interest=["group"], label_col="label", pos_label=1
+        ).measures(expected_data)
+
+        pd.testing.assert_frame_equal(actual, expected)
+
+    def test_columns_of_interest_are_filtered_independently(self):
+        data = pd.DataFrame(
+            {
+                "group_a": ["a", None, "b", "a", "b"],
+                "group_b": ["x", "y", None, "x", "y"],
+                "label": [1, 0, 1, 0, 1],
+            }
+        )
+        actual = FeatureBalanceMeasures(
+            cols_of_interest=["group_a", "group_b"],
+            label_col="label",
+            pos_label=1,
+        ).measures(data)
+        expected = pd.concat(
+            [
+                FeatureBalanceMeasures(
+                    cols_of_interest=[column],
+                    label_col="label",
+                    pos_label=1,
+                ).measures(data[data[column].notna()])
+                for column in ["group_a", "group_b"]
+            ]
+        )
+
+        pd.testing.assert_frame_equal(actual, expected)
+
+    def test_one_value_plus_missing_warns_and_returns_empty(self):
+        data = pd.DataFrame(
+            {"group": ["a", None, "a", pd.NA], "label": [1, 0, 0, 1]}
+        )
+        warn_text = ("Column 'group' has less than 2 unique values, so"
+                     " feature balance measures for label==1 are not being"
+                     " computed for this column.")
+
+        with pytest.warns(UserWarning, match=warn_text):
+            result = FeatureBalanceMeasures(
+                cols_of_interest=["group"],
+                label_col="label",
+                pos_label=1,
+            ).measures(data)
+
+        assert result.empty
+
+    @pytest.mark.parametrize(
         "values,no_positive_value",
         [
             (["a", "a", "b", "b", "c", "c"], "c"),

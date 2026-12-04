@@ -18,4 +18,5 @@ export * from "./lib/describer/modelAssessment/IModelAssessmentData";
 export * from "./lib/describer/modelAssessment/visionDataExplorer/describeVisionDataExplorer";
 export * from "./util/visit";
 export * from "./util/dropdown";
+export * from "./util/Table";
 export * from "./lib/describer/modelAssessment/dataExplorer/describeCohortFunctionality";

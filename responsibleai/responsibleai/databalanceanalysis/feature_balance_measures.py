@@ -271,6 +271,9 @@ class FeatureBalanceMeasures(BalanceMeasures):
         Returns feature balance measures for the given dataset,
         columns of interest, and label column.
 
+        For each column of interest, rows with missing values in that column
+        are excluded, so measure denominators use only the remaining rows.
+
         The following measures are computed:
         * Statistical Parity -
             https://en.wikipedia.org/wiki/Fairness_%28machine_learning%29
@@ -328,6 +331,7 @@ class FeatureBalanceMeasures(BalanceMeasures):
         :return: A dataframe that contains four columns.
         :rtype: pd.DataFrame
         """
+        df = df[df[col_of_interest].notna()]
         unique_vals = df[col_of_interest].unique()
 
         if unique_vals.size < 2:
@@ -354,6 +358,10 @@ class FeatureBalanceMeasures(BalanceMeasures):
             label_col=label_col,
             pos_label=pos_label,
         )
+
+        # Scalar .loc rejects a bool label unless the index has bool dtype.
+        if metrics_df.index.inferred_type == "boolean":
+            metrics_df.index = metrics_df.index.astype(bool)
 
         for measure in FeatureBalanceMeasures.FEATURE_METRICS.keys():
             classA_metric = gap_df[FeatureBalanceMeasures.CLASS_A].apply(
