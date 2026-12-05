@@ -258,16 +258,34 @@ class TestCausalManagerTreatmentCosts:
                                         ANY, ANY, ANY)
             mock_create.assert_any_call(ANY, ANY, 'AveOccup', 0, ANY, ANY, ANY)
 
-    def test_nonzero_scalar_cost(self, cost_manager):
+    @pytest.mark.parametrize('treatment_cost', [
+        0.0,
+        np.int64(0),
+        np.float64(0.0),
+    ])
+    def test_real_scalar_zero_cost(self, housing_data, treatment_cost):
+        train_df, test_df, target_feature = housing_data
+        manager = CausalManager(train_df, test_df[:7], target_feature,
+                                ModelTask.REGRESSION, None)
+        manager.add(['AveRooms', 'Population', 'AveOccup'],
+                    treatment_cost=treatment_cost)
+        assert manager._results[-1].config.treatment_cost == [0, 0, 0]
+
+    @pytest.mark.parametrize('treatment_cost', [
+        5,
+        5.0,
+        np.float64(5.0),
+    ])
+    def test_nonzero_scalar_cost(self, cost_manager, treatment_cost):
         message = ("treatment_cost must be a list with the same number "
                    "of elements as treatment_features where each "
                    "element is either a constant cost of treatment "
                    "or an array specifying the cost of treatment per "
                    "sample. Found treatment_cost "
-                   "of type <class 'int'>, expected list.")
+                   f"of type {type(treatment_cost)}, expected list.")
         with pytest.raises(UserConfigValidationException, match=message):
             cost_manager.add(['AveRooms', 'Population', 'AveOccup'],
-                             treatment_cost=5)
+                             treatment_cost=treatment_cost)
 
     def test_nonlist_cost(self, cost_manager):
         message = ("treatment_cost must be a list with the same number of "

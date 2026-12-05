@@ -2,6 +2,7 @@
 # Licensed under the MIT License.
 
 """Manager for causal analysis."""
+import numbers
 from pathlib import Path
 from typing import Any, List, Optional, Union
 
@@ -129,7 +130,8 @@ class CausalManager(BaseManager):
             be two dimensional with the first dimension representing samples
             and the second representing the difference in cost between the
             non-default values and the default value.
-        :type treatment_cost: None, List of float or array
+        :type treatment_cost: int or float equal to 0, or List of float or
+            array
         :param min_tree_leaf_samples: Minimum number of samples per leaf
             in policy tree.
         :type min_tree_leaf_samples: int
@@ -220,7 +222,7 @@ class CausalManager(BaseManager):
             raise UserConfigValidationException(message)
 
         # Check treatment_cost is valid
-        if isinstance(treatment_cost, int) and \
+        if isinstance(treatment_cost, numbers.Real) and \
                 treatment_cost == 0:
             revised_treatment_cost = [0] * len(
                 treatment_features)
