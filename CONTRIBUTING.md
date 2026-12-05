@@ -163,6 +163,10 @@ cypress window will open locally - select test file to run the tests
 
 #### Run e2e tests locally with notebook data
 
+The notebook runner retries Chrome once after five seconds if its debugging
+connection is refused before any suite hooks or tests begin. Both attempts
+remain in the output. Test failures and watch-mode runs are not retried.
+
 1. git clone <https://github.com/microsoft/responsible-ai-toolbox>
 2. `cd responsible-ai-toolbox` (It is recommended to create a new virtual environment and install the dependencies)
 3. `yarn install`
