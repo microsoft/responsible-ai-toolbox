@@ -1,6 +1,8 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
+const fs = require("fs");
+
 const { defineConfig } = require("cypress");
 const { nxE2EPreset } = require("@nx/cypress/plugins/cypress-preset");
 const path = require("path");
@@ -31,12 +33,31 @@ module.exports = defineConfig({
     async setupNodeEvents(on, config) {
       registerCypressPreprocessor(on, tsConfig);
       await e2ePreset.setupNodeEvents(on, config);
+      if (process.env.RAI_WIDGET_E2E_HOSTS) {
+        config.env.hosts = JSON.parse(process.env.RAI_WIDGET_E2E_HOSTS);
+      }
       on("task", {
         log(message) {
+          if (
+            message === "RAI_E2E_TESTS_STARTED" &&
+            process.env.RAI_WIDGET_E2E_STARTED_FILE
+          ) {
+            // Persist before acknowledging the hook; nested processes can lose logs.
+            fs.appendFileSync(process.env.RAI_WIDGET_E2E_STARTED_FILE, "", {
+              mode: 0o600
+            });
+          }
           console.log(message);
           return null;
         }
       });
+      if (
+        typeof config.supportFile === "string" &&
+        path.resolve(config.supportFile) ===
+          path.join(__dirname, "src", "support", "index.ts")
+      ) {
+        console.log("RAI_E2E_STARTUP_GUARD_READY");
+      }
       return config;
     },
     specPattern: "src/integration/**/*.spec.{js,jsx,ts,tsx}",
