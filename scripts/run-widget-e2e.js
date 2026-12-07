@@ -80,70 +80,126 @@ async function runWidgetE2E(args, options, streams = process) {
           const stopChild = () => child.kill();
           process.once("exit", stopChild);
           process.once("exit", removeGuardOnExit);
+          const cleanups = [];
+          let deadline;
+          let exited = false;
+          let settled = false;
+          function finish(error, result) {
+            if (settled) {
+              return;
+            }
+            settled = true;
+            clearTimeout(deadline);
+            if (error && !exited) {
+              stopChild();
+            }
+            process.removeListener("exit", stopChild);
+            child.removeListener("error", onError);
+            child.removeListener("exit", onExit);
+            child.removeListener("close", onClose);
+            for (const cleanup of cleanups) {
+              cleanup();
+            }
+            if (error) {
+              reject(error);
+            } else {
+              resolve(result);
+            }
+          }
+          function onError(error) {
+            finish(error);
+          }
+          function onExit() {
+            exited = true;
+            // A paused forwarding pipe can prevent close from ever firing.
+            deadline = setTimeout(
+              () =>
+                onError(
+                  new Error("Timed out forwarding e2e output after exit.")
+                ),
+              60000
+            );
+          }
           const forwardingDone = Promise.all(
             [
               [child.stdout, streams.stdout],
               [child.stderr, streams.stderr]
-            ].map(
-              ([source, destination]) =>
-                new Promise((forwarded, failed) => {
-                  let tail = "";
-                  const inspect = (chunk, ended = false) => {
-                    const output = tail + chunk.toString();
-                    // Nx can insert line breaks and project prefixes inside output.
-                    const framedOutput = stripVTControlCharacters(output)
-                      .replaceAll("widget-e2e: ", "")
-                      .replaceAll("::endgroup::", " ");
-                    const normalizedOutput =
-                      framedOutput.replace(/[\n\r]/g, "") + (ended ? " " : "");
-                    // Partial Nx prefixes or ANSI escapes cannot complete IPv6 addresses.
-                    const refusalOutput = ended
-                      ? framedOutput
-                      : withoutPartialNxFraming(framedOutput);
-                    const normalizedRefusal =
-                      refusalOutput.replace(/[\n\r]/g, "") + (ended ? " " : "");
-                    state.guardReady ||= normalizedOutput.includes(
-                      "RAI_E2E_STARTUP_GUARD_READY"
-                    );
-                    state.testsStarted ||= normalizedOutput.includes(
-                      "RAI_E2E_TESTS_STARTED"
-                    );
-                    state.cdpFailure ||= normalizedOutput.includes(
-                      "Cypress failed to make a connection to the Chrome DevTools Protocol"
-                    );
-                    // A chunk can end midway through a non-loopback IPv6 address.
-                    state.connectionRefused ||=
-                      /connect ECONNREFUSED (?:(?:127\.0\.0\.1|\[::1]):\d+|::1:\d+(?=\s))/.test(
-                        normalizedRefusal
-                      ) ||
-                      hasCompleteLoopbackLine(refusalOutput, normalizedRefusal);
-                    tail = output.slice(-1024);
-                  };
-                  source.on("data", inspect);
-                  source.once("error", failed);
-                  source.once("end", () => {
-                    inspect("", true);
-                    destination.write("", (error) => {
-                      if (error) {
-                        failed(error);
-                      } else {
-                        forwarded();
-                      }
+            ]
+              .filter(([source]) => Boolean(source))
+              .map(
+                ([source, destination]) =>
+                  new Promise((forwarded, failed) => {
+                    let tail = "";
+                    const inspect = (chunk, ended = false) => {
+                      const output = tail + chunk.toString();
+                      // Nx can insert line breaks and project prefixes inside output.
+                      const framedOutput = stripVTControlCharacters(output)
+                        .replaceAll("widget-e2e: ", "")
+                        .replaceAll("::endgroup::", " ");
+                      const normalizedOutput =
+                        framedOutput.replace(/[\n\r]/g, "") +
+                        (ended ? " " : "");
+                      // Partial Nx prefixes or ANSI escapes cannot complete IPv6 addresses.
+                      const refusalOutput = ended
+                        ? framedOutput
+                        : withoutPartialNxFraming(framedOutput);
+                      const normalizedRefusal =
+                        refusalOutput.replace(/[\n\r]/g, "") +
+                        (ended ? " " : "");
+                      state.guardReady ||= normalizedOutput.includes(
+                        "RAI_E2E_STARTUP_GUARD_READY"
+                      );
+                      state.testsStarted ||= normalizedOutput.includes(
+                        "RAI_E2E_TESTS_STARTED"
+                      );
+                      state.cdpFailure ||= normalizedOutput.includes(
+                        "Cypress failed to make a connection to the Chrome DevTools Protocol"
+                      );
+                      // A chunk can end midway through a non-loopback IPv6 address.
+                      state.connectionRefused ||=
+                        /connect ECONNREFUSED (?:(?:127\.0\.0\.1|\[::1]):\d+|::1:\d+(?=\s))/.test(
+                          normalizedRefusal
+                        ) ||
+                        hasCompleteLoopbackLine(
+                          refusalOutput,
+                          normalizedRefusal
+                        );
+                      tail = output.slice(-1024);
+                    };
+                    const onEnd = () => {
+                      inspect("", true);
+                      destination.write("", undefined, (error) => {
+                        if (error) {
+                          failed(error);
+                        } else {
+                          forwarded();
+                        }
+                      });
+                    };
+                    cleanups.push(() => {
+                      source.unpipe(destination);
+                      source.removeListener("data", inspect);
+                      source.removeListener("error", failed);
+                      source.removeListener("end", onEnd);
+                      source.destroy();
                     });
-                  });
-                  source.pipe(destination, { end: false });
-                })
-            )
+                    source.on("data", inspect);
+                    source.once("error", failed);
+                    source.once("end", onEnd);
+                    source.pipe(destination, { end: false });
+                  })
+              )
           );
-          forwardingDone.catch(reject);
-          child.once("error", (error) => {
-            process.removeListener("exit", stopChild);
-            reject(error);
-          });
-          child.once("close", (code, signal) => {
-            process.removeListener("exit", stopChild);
-            forwardingDone.then(() => resolve({ code, signal }), reject);
-          });
+          function onClose(code, signal) {
+            forwardingDone.then(
+              () => finish(undefined, { code, signal }),
+              onError
+            );
+          }
+          forwardingDone.catch(onError);
+          child.once("error", onError);
+          child.once("exit", onExit);
+          child.once("close", onClose);
         });
         if (code === 0) {
           return;
