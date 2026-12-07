@@ -12,5 +12,7 @@ tensorflow>=2.15,<2.16; sys_platform != 'win32'
 opencv-python
 
 fastai<2.8
+# fastdownload 0.0.9 imports Unix-only fcntl on Windows.
+fastdownload<0.0.9; sys_platform == 'win32'
 mlflow
 pydantic<2.0.0
