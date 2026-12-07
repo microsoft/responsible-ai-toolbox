@@ -30,6 +30,8 @@ spacy<3.8
 opencv-python
 
 fastai<2.8
+# fastdownload 0.0.9 imports Unix-only fcntl on Windows.
+fastdownload<0.0.9; sys_platform == 'win32'
 torch<2.1
 torchvision<0.16
 mlflow

@@ -4,6 +4,7 @@ const path = require("path");
 const _ = require("lodash");
 const commander = require("commander");
 const { exit } = require("process");
+const { runWidgetE2E } = require("./run-widget-e2e");
 
 const nxPath = require.resolve("nx/bin/nx");
 const baseDir = path.join(__dirname, "../notebooks/responsibleaidashboard");
@@ -268,17 +269,45 @@ async function runNotebooks(selectedNotebook, host) {
  * @param {Host[]} hosts
  */
 function writeCypressSettings(hosts) {
-  fs.writeFileSync(
-    path.join(__dirname, "../apps/widget-e2e/cypress.env.json"),
-    JSON.stringify({
-      hosts: Object.fromEntries(hosts.map(({ file, host }) => [file, host]))
-    })
-  );
+  const target = path.join(__dirname, "../apps/widget-e2e/cypress.env.json");
+  const directory = fs.mkdtempSync(`${target}.`);
+  try {
+    const temporary = path.join(directory, "cypress.env.json");
+    fs.writeFileSync(
+      temporary,
+      JSON.stringify({
+        hosts: Object.fromEntries(hosts.map(({ file, host }) => [file, host]))
+      })
+    );
+    for (let attempt = 1; ; attempt++) {
+      try {
+        fs.renameSync(temporary, target);
+        break;
+      } catch (error) {
+        if (
+          process.platform !== "win32" ||
+          attempt >= 3 ||
+          !["EACCES", "EBUSY", "EPERM"].includes(error.code)
+        ) {
+          throw error;
+        }
+        // Windows readers can briefly deny replacement without blocking writes.
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+      }
+    }
+  } finally {
+    fs.rmSync(directory, { force: true, recursive: true });
+  }
 }
 
-function e2e(watch, selectedNotebook, selectedSpec, flights, host) {
+async function e2e(watch, selectedNotebook, selectedSpec, flights, hosts) {
   console.log(`Running e2e for notebook ${selectedNotebook}`);
   const e2eEnv = { ...process.env };
+  if (!watch) {
+    e2eEnv.RAI_WIDGET_E2E_HOSTS = JSON.stringify(
+      Object.fromEntries(hosts.map(({ file, host }) => [file, host]))
+    );
+  }
   if (process.platform === "win32") {
     e2eEnv.ELECTRON_EXTRA_LAUNCH_ARGS = [
       process.env.ELECTRON_EXTRA_LAUNCH_ARGS,
@@ -316,24 +345,18 @@ function e2e(watch, selectedNotebook, selectedSpec, flights, host) {
     const spec = selectedSpec ? `**/${selectedSpec}` : "**";
     notebookArgs = ["--spec", `**/responsibleaitoolbox${notebookKey}/${spec}`];
   }
-  const { status, stderr } = spawnSync(
-    "node",
-    [
-      nxPath,
-      "e2e",
-      "widget-e2e",
-      ...notebookArgs,
-      ...browserArgs,
-      watch ? "--watch" : undefined
-    ],
-    {
-      stdio: "inherit",
-      cwd: path.join(__dirname, ".."),
-      env: e2eEnv
+  const args = [nxPath, "e2e", "widget-e2e", ...notebookArgs, ...browserArgs];
+  const options = { cwd: path.join(__dirname, ".."), env: e2eEnv };
+  if (watch) {
+    const { status, stderr } = spawnSync("node", [...args, "--watch"], {
+      ...options,
+      stdio: "inherit"
+    });
+    if (status) {
+      throw new Error(`Failed to run e2e:\r\n\r\n${stderr}`);
     }
-  );
-  if (status) {
-    throw new Error(`Failed to run e2e:\r\n\r\n${stderr}`);
+  } else {
+    await runWidgetE2E(args, options);
   }
   console.log("e2e finished\r\n");
 }
@@ -396,7 +419,7 @@ async function main() {
       );
       continue;
     }
-    e2e(watch, fileName, spec, flights, host);
+    await e2e(watch, fileName, spec, flights, hosts);
   }
   process.exit(0);
 }
@@ -411,7 +434,14 @@ async function onExitRequested() {
 main();
 
 process.stdin.resume();
-process.on("SIGINT", onExitRequested);
+process.on("SIGINT", () => {
+  process.exit(commander.opts().watch ? 0 : 130);
+});
+if (!commander.opts().watch) {
+  process.on("SIGTERM", () => process.exit(143));
+  process.on("SIGHUP", () => process.exit(129));
+  process.on("SIGBREAK", () => process.exit(149));
+}
 
 // catches "kill pid" (for example: nodemon restart)
 process.on("SIGUSR1", onExitRequested);

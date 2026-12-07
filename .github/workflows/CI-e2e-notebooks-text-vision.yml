@@ -8,6 +8,12 @@ on:
     paths:
       - "package.json"
       - "yarn.lock"
+      - "scripts/e2e-widget.js"
+      - "scripts/flush-widget-e2e-output.js"
+      - "scripts/observe-widget-e2e-signals.js"
+      - "scripts/run-widget-e2e.js"
+      - "apps/widget-e2e/cypress.config.js"
+      - "apps/widget-e2e/src/support/**"
       - "raiwidgets/**"
       - "responsibleai_vision/**"
       - "responsibleai_text/**"

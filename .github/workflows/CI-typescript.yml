@@ -28,6 +28,8 @@ jobs:
           node-version: ${{ matrix.node-version }}
       - name: Install yarn
         run: npm install yarn -g
+      - name: Test notebook browser startup retry
+        run: node --test scripts/run-widget-e2e.test.js scripts/e2e-widget.test.js scripts/widget-e2e-executor.test.js scripts/widget-e2e-lifecycle.test.js scripts/widget-e2e-settings.test.js scripts/widget-e2e-forwarding.test.js
       - name: CI
         run: yarn ci
       - name: Upload unit test code coverage
