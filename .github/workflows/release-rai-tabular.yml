@@ -34,7 +34,7 @@ jobs:
       - uses: conda-incubator/setup-miniconda@be893c923ea9cf1cf7cd510fbdde27c7e18cbdcb # v4.1.0
         with:
           auto-update-conda: true
-          python-version: 3.9
+          python-version: "3.10"
 
       - name: Use Node.js ${{ env.node-version }}
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -133,7 +133,7 @@ jobs:
       - uses: conda-incubator/setup-miniconda@be893c923ea9cf1cf7cd510fbdde27c7e18cbdcb # v4.1.0
         with:
           auto-update-conda: true
-          python-version: 3.9
+          python-version: "3.10"
 
       - name: install requirements.txt for raiwidgets
         shell: bash -l {0}
@@ -205,7 +205,7 @@ jobs:
       - uses: conda-incubator/setup-miniconda@be893c923ea9cf1cf7cd510fbdde27c7e18cbdcb # v4.1.0
         with:
           auto-update-conda: true
-          python-version: 3.9
+          python-version: "3.10"
 
       - id: download_rai_e2e
         name: Download responsibleai wheel
@@ -275,7 +275,7 @@ jobs:
       - uses: conda-incubator/setup-miniconda@be893c923ea9cf1cf7cd510fbdde27c7e18cbdcb # v4.1.0
         with:
           auto-update-conda: true
-          python-version: 3.9
+          python-version: "3.10"
 
       - id: download
         name: Download a Build Artifact

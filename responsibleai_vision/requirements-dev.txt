@@ -1,9 +1,9 @@
 # Requirements for development
 
-pytest==7.0.1
+pytest==9.0.3
 pytest-cov
 pytest-mock==3.6.1
-requests==2.32.5
+requests==2.33.0
 
 requirements-parser==0.2.0
 

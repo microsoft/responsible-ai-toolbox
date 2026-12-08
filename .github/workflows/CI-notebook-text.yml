@@ -24,7 +24,7 @@ jobs:
         # TODO: Re-enable Windows tests once GitHub resolves runner issue
         operatingSystem: [ubuntu-latest]
         # Removed Python 3.8 (EOL October 2024) - spacy/blis now require numpy 2.x unavailable in Python 3.8
-        pythonVersion: [3.9, "3.10"]
+        pythonVersion: ["3.10"]
 
     runs-on: ${{ matrix.operatingSystem }}
 

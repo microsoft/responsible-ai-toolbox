@@ -76,7 +76,7 @@ jobs:
       matrix:
         # TODO: add macos
         operatingSystem: [ubuntu-latest, windows-latest]
-        pythonVersion: [3.9, "3.10", "3.11"]
+        pythonVersion: ["3.10", "3.11"]
         flights: [""]
         notebookGroup: ["vis_nb_group_1", "text_nb_group_1"]
 
@@ -205,7 +205,7 @@ jobs:
           set -e
           yarn e2e-widget -n "responsibleaidashboard-fridge-image-classification-model-debugging" -f ${{ matrix.flights }}
           yarn e2e-widget -n "responsibleaidashboard-fridge-multilabel-image-classification-model-debugging" -f ${{ matrix.flights }}
-          if [[ "${{ matrix.operatingSystem }}" == "windows-latest" && "${{ matrix.pythonVersion }}" == "3.9" ]]; then
+          if [[ "${{ matrix.operatingSystem }}" == "windows-latest" && "${{ matrix.pythonVersion }}" == "3.10" ]]; then
             yarn e2e-widget -n "responsibleaidashboard-fridge-object-detection-model-debugging" -s "datasetExplorer.spec.ts" -f ${{ matrix.flights }}
             yarn e2e-widget -n "responsibleaidashboard-fridge-object-detection-model-debugging" -s "modelOverview.spec.ts" -f ${{ matrix.flights }}
             yarn e2e-widget -n "responsibleaidashboard-fridge-object-detection-model-debugging" -s "visionDataExplorer.spec.ts" -f ${{ matrix.flights }}
