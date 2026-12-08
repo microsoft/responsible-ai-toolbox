@@ -58,7 +58,7 @@ jobs:
       matrix:
         # TODO: add macos
         operatingSystem: [ubuntu-latest, windows-latest]
-        pythonVersion: [3.9, "3.10"]
+        pythonVersion: ["3.10"]
         flights: ["", "dataBalanceExperience"]
         notebookGroup: ["nb_group_1", "nb_group_2", "nb_group_3"]
         exclude:
@@ -145,7 +145,7 @@ jobs:
           cat installed-requirements-dev.txt
         working-directory: raiwidgets
 
-      - if: ${{ (matrix.operatingSystem == 'windows-latest') && (matrix.pythonVersion == '3.9') && (matrix.flights == '') && (matrix.notebookGroup == 'nb_group_1') }}
+      - if: ${{ (matrix.operatingSystem == 'windows-latest') && (matrix.pythonVersion == '3.10') && (matrix.flights == '') && (matrix.notebookGroup == 'nb_group_1') }}
         name: Upload requirements
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
