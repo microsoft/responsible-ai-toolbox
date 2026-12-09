@@ -114,10 +114,11 @@ class Dashboard(object):
             raise ValueError("Required parameters not provided")
 
         try:
-            self._service = FlaskHelper(ip=public_ip,
-                                        port=port,
-                                        is_private_link=is_private_link,
-                                        allow_all_origins=allow_all_origins)
+            self._service = FlaskHelper(
+                ip=public_ip,
+                port=port,
+                is_private_link=is_private_link,
+                allow_all_origins=allow_all_origins is True)
         except Exception as e:
             self._service = None
             raise e

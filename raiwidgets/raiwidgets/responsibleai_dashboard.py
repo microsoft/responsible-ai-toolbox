@@ -32,8 +32,9 @@ class ResponsibleAIDashboard(Dashboard):
     :param is_private_link: If the dashboard environment is
         a private link AML workspace.
     :type is_private_link: bool
-    :param allow_all_origins: If True, allows CORS requests from any
-        origin. Defaults to False for security. Only set to True if you
+    :param allow_all_origins: Only the Boolean True allows CORS
+        requests from any origin in local IPython and public VM
+        environments. Defaults to False for security. Only enable if you
         understand the security implications (e.g., cross-origin data
         exfiltration risks).
     :type allow_all_origins: bool

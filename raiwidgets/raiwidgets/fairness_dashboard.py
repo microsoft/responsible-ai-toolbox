@@ -37,6 +37,12 @@ class FairnessDashboard(Dashboard):
     :type public_ip: str
     :param port: The port to use on locally hosted service.
     :type port: int
+    :param allow_all_origins: Only the Boolean True allows CORS
+        requests from any origin in local IPython and public VM
+        environments. Defaults to False for security. Only enable if you
+        understand the security implications (e.g., cross-origin data
+        exfiltration risks).
+    :type allow_all_origins: bool
     """
     def __init__(
             self, *,
@@ -47,7 +53,8 @@ class FairnessDashboard(Dashboard):
             public_ip=None,
             port=None,
             fairness_metric_module=None,
-            fairness_metric_mapping=None):
+            fairness_metric_mapping=None,
+            allow_all_origins=False):
         """Initialize the fairness dashboard."""
 
         metrics_module = FairnessMetricModule(
@@ -96,7 +103,8 @@ class FairnessDashboard(Dashboard):
             model_data=fairness_input,
             public_ip=public_ip,
             port=port,
-            locale=locale)
+            locale=locale,
+            allow_all_origins=allow_all_origins)
 
         self.fairness_metrics_module = metrics_module
 
