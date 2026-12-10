@@ -8,8 +8,85 @@ from unittest.mock import Mock
 import pytest
 from flask import Flask
 
+from rai_core_flask.environments.local_ipython_environment import \
+    LocalIPythonEnvironment
 from raiutils.data_processing import serialize_json_safe
+from raiwidgets import (ErrorAnalysisDashboard, ExplanationDashboard,
+                        FairnessDashboard, ModelPerformanceDashboard,
+                        ResponsibleAIDashboard)
 from raiwidgets.dashboard import Dashboard, InLineScript
+
+
+@pytest.mark.parametrize(
+    "dashboard_class", [
+        Dashboard, ResponsibleAIDashboard, ExplanationDashboard,
+        ErrorAnalysisDashboard, FairnessDashboard, ModelPerformanceDashboard])
+@pytest.mark.parametrize(
+    "cors_options, allows_untrusted_origin", [
+        pytest.param({}, False, id="restricted_default"),
+        pytest.param({"allow_all_origins": True}, True,
+                     id="wildcard_opt_in"),
+        pytest.param({"allow_all_origins": "false"}, False,
+                     id="non_boolean_restricted")])
+def test_dashboard_cors_policy(
+        monkeypatch, dashboard_class, cors_options, allows_untrusted_origin):
+    def build_environment_without_server(service):
+        environment = LocalIPythonEnvironment(service)
+        environment.select(service)
+        # Isolate local CORS from cloud detection, sockets, and inline display.
+        environment.base_url = None
+        environment.display = Mock()
+        return environment
+
+    monkeypatch.setattr("rai_core_flask.flask_helper.build_environment",
+                        build_environment_without_server)
+    monkeypatch.setattr("rai_core_flask.FlaskHelper._is_local_port_available",
+                        Mock(return_value=True))
+    monkeypatch.setattr(Dashboard, "load_index", Mock(return_value=""))
+    input_class_names = {
+        ResponsibleAIDashboard: "ResponsibleAIDashboardInput",
+        ExplanationDashboard: "ExplanationDashboardInput",
+        ErrorAnalysisDashboard: "ErrorAnalysisDashboardInput",
+        ModelPerformanceDashboard: "ExplanationDashboardInput"
+    }
+    input_class_name = input_class_names.get(dashboard_class)
+    if input_class_name:
+        monkeypatch.setattr(
+            f"{dashboard_class.__module__}.{input_class_name}",
+            Mock(return_value=Mock(dashboard_input={})))
+    if dashboard_class is Dashboard:
+        constructor_options = {
+            "dashboard_type": "ResponsibleAI", "model_data": {},
+            "public_ip": None, "port": None, "locale": "en",
+            "no_inline_dashboard": True}
+    elif dashboard_class is ResponsibleAIDashboard:
+        constructor_options = {"analysis": Mock(task_type="classification")}
+    elif dashboard_class is ExplanationDashboard:
+        constructor_options = {"explanation": Mock()}
+    elif dashboard_class is FairnessDashboard:
+        constructor_options = {
+            "sensitive_features": [0, 1], "y_true": [0, 1], "y_pred": [0, 1]}
+    else:
+        constructor_options = {}
+    dashboard = dashboard_class(**constructor_options, **cors_options)
+
+    client = dashboard._service.app.test_client()
+    for origin in ["http://localhost:8888", "https://untrusted.example"]:
+        expected_origin = (
+            origin if origin == "http://localhost:8888" or
+            allows_untrusted_origin else None)
+        response = client.post("/model_data", json={},
+                               headers={"Origin": origin})
+        assert response.status_code == 200
+        assert response.headers.get(
+            "Access-Control-Allow-Origin") == expected_origin
+        preflight = client.options(
+            "/model_data", headers={
+                "Origin": origin, "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "Content-Type"})
+        assert preflight.status_code == 200
+        assert preflight.headers.get(
+            "Access-Control-Allow-Origin") == expected_origin
 
 
 @pytest.mark.parametrize("doctype", [

@@ -97,6 +97,12 @@ class ErrorAnalysisDashboard(Dashboard):
     :param locale: The language in which user wants to load and access the
         ErrorAnalysis Dashboard. The default language is english ("en").
     :type locale: str
+    :param allow_all_origins: Only the Boolean True allows CORS
+        requests from any origin in local IPython and public VM
+        environments. Defaults to False for security. Only enable if you
+        understand the security implications (e.g., cross-origin data
+        exfiltration risks).
+    :type allow_all_origins: bool
 
     :Example:
 
@@ -138,7 +144,7 @@ class ErrorAnalysisDashboard(Dashboard):
                  metric=None, max_depth=DEFAULT_MAX_DEPTH,
                  num_leaves=DEFAULT_NUM_LEAVES,
                  min_child_samples=DEFAULT_MIN_CHILD_SAMPLES,
-                 sample_dataset=None):
+                 sample_dataset=None, allow_all_origins=False):
         """Initialize the ErrorAnalysisDashboard."""
         self.input = ErrorAnalysisDashboardInput(
             explanation, model, dataset, true_y, classes,
@@ -152,7 +158,8 @@ class ErrorAnalysisDashboard(Dashboard):
             model_data=self.input.dashboard_input,
             public_ip=public_ip,
             port=port,
-            locale=locale)
+            locale=locale,
+            allow_all_origins=allow_all_origins)
 
         if pred_y is None:
             def predict():

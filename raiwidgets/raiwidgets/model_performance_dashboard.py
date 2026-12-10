@@ -40,10 +40,17 @@ class ModelPerformanceDashboard(Dashboard):
     :param locale: The language in which user wants to load and access the
         ModelPerformance Dashboard. The default language is english ("en").
     :type locale: str
+    :param allow_all_origins: Only the Boolean True allows CORS
+        requests from any origin in local IPython and public VM
+        environments. Defaults to False for security. Only enable if you
+        understand the security implications (e.g., cross-origin data
+        exfiltration risks).
+    :type allow_all_origins: bool
     """
     def __init__(self, model=None, dataset=None,
                  true_y=None, classes=None, features=None,
-                 public_ip=None, port=None, locale=None):
+                 public_ip=None, port=None, locale=None,
+                 allow_all_origins=False):
         """Initialize the model performance dashboard."""
 
         self.input = ExplanationDashboardInput(
@@ -53,7 +60,8 @@ class ModelPerformanceDashboard(Dashboard):
                            model_data=self.input.dashboard_input,
                            public_ip=public_ip,
                            port=port,
-                           locale=locale)
+                           locale=locale,
+                           allow_all_origins=allow_all_origins)
 
         def predict():
             data = request.get_json(force=True)
