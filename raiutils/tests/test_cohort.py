@@ -187,7 +187,8 @@ class TestCohortFilter:
     @pytest.mark.parametrize(
         'value',
         [np.timedelta64(1), np.timedelta64(1, 'ns'),
-         np.timedelta64(1, 'D'), np.timedelta64('NaT'), np.bool_(True)])
+         np.timedelta64(1, 'D'), np.timedelta64('NaT'), np.bool_(True),
+         np.bool_(False), True, False])
     def test_cohort_filter_rejects_numpy_non_numeric_values(
             self, method, arg_length, value):
         with pytest.raises(UserConfigValidationException):
@@ -323,6 +324,21 @@ class TestCohortFilterDataValidations:
             column=CohortFilter.INDEX)
 
         with pytest.raises(UserConfigValidationException):
+            cohort_filter._validate_with_test_data(
+                test_data=test_data,
+                target_column='target',
+                categorical_features=[])
+
+    @pytest.mark.parametrize('value', [True, False, np.bool_(True)])
+    def test_validate_with_test_data_rejects_bool_index_filter(self, value):
+        test_data = get_toy_binary_classification_dataset()
+        cohort_filter = CohortFilter(
+            method=CohortFilterMethods.METHOD_INCLUDES,
+            arg=[0, value],
+            column=CohortFilter.INDEX)
+
+        with pytest.raises(UserConfigValidationException,
+                           match="All entries in arg should be of type int."):
             cohort_filter._validate_with_test_data(
                 test_data=test_data,
                 target_column='target',

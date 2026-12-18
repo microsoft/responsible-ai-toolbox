@@ -149,7 +149,8 @@ class CohortFilter:
                     "for cohort methods {0}.".format(
                         " or ".join(CohortFilterMethods.SINGLE_VALUE_METHODS))
                 )
-            if not isinstance(arg[0], int) and not isinstance(arg[0], float):
+            if (not isinstance(arg[0], (int, float)) or
+                    isinstance(arg[0], bool)):
                 raise UserConfigValidationException(
                     "Expected int or float type for "
                     "arg with cohort methods {0}.".format(
@@ -163,7 +164,8 @@ class CohortFilter:
                     "cohort method {0}.".format(
                         CohortFilterMethods.METHOD_RANGE)
                 )
-            if not all(isinstance(entry, (int, float)) for entry in arg):
+            if not all(isinstance(entry, (int, float)) and
+                       not isinstance(entry, bool) for entry in arg):
                 raise UserConfigValidationException(
                     "Expected int or float type for arg "
                     "with cohort method {0}.".format(
@@ -253,7 +255,8 @@ class CohortFilter:
                         CohortFilter.INDEX)
                 )
 
-            if not all(isinstance(entry, int) for entry in self.arg):
+            if not all(isinstance(entry, int) and
+                       not isinstance(entry, bool) for entry in self.arg):
                 raise UserConfigValidationException(
                     "All entries in arg should be of type int."
                 )
@@ -302,8 +305,8 @@ class CohortFilter:
                     )
                 )
 
-            if not all(isinstance(entry, (int, float))
-                       for entry in self.arg):
+            if not all(isinstance(entry, (int, float)) and
+                       not isinstance(entry, bool) for entry in self.arg):
                 raise UserConfigValidationException(
                     "All entries in arg should be of type int or float"
                     " for {} cohort.".format(CohortFilter.REGRESSION_ERROR)
