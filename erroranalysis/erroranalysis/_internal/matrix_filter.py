@@ -337,7 +337,9 @@ def compute_matrix_on_dataset(analyzer, features, dataset,
                                cutdf.cat.categories,
                                quantile_binning=quantile_binning)
             catr_err = cut_err.cat.rename_categories(bin_range)
-            val_err, counts_err = np.unique(catr_err.to_numpy(),
+            # rows with a missing feature value have no bin, skip them
+            # so the bin indexes below stay integers
+            val_err, counts_err = np.unique(catr_err.dropna().to_numpy(),
                                             return_counts=True)
             val_err = cut_err.cat.categories[val_err]
             categories = cutdf.cat.categories

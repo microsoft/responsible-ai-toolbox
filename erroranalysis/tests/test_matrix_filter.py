@@ -12,7 +12,8 @@ from erroranalysis._internal.constants import (ARG, COLUMN, METHOD, ROW_INDEX,
                                                metric_to_display_name,
                                                precision_metrics,
                                                recall_metrics)
-from erroranalysis._internal.error_analyzer import ModelAnalyzer
+from erroranalysis._internal.error_analyzer import (ModelAnalyzer,
+                                                    PredictionsAnalyzer)
 from erroranalysis._internal.matrix_filter import (CATEGORY1, CATEGORY2, COUNT,
                                                    FALSE_COUNT, FN, FP,
                                                    INTERVAL_MAX, INTERVAL_MIN,
@@ -355,6 +356,47 @@ class TestMatrixFilter(object):
         feat1 = 'a'
         binned_data = bin_data(df, feat1, 2)
         assert binned_data.cat.categories[1].right == max_val
+
+    @pytest.mark.parametrize('quantile_binning', [True, False])
+    @pytest.mark.parametrize('model_task', [ModelTask.CLASSIFICATION,
+                                            ModelTask.REGRESSION])
+    def test_matrix_filter_binned_feature_with_missing_values(
+            self, quantile_binning, model_task):
+        # A numeric feature with more unique values than bins and some
+        # missing values, where the missing values are on rows with errors
+        feature = np.arange(20, dtype=float)
+        feature[15:] = np.nan
+        X_test = pd.DataFrame({'feature': feature})
+        error_rows = [2, 16, 18]
+        if model_task == ModelTask.CLASSIFICATION:
+            y_test = np.array([0, 1] * 10)
+            pred_y = y_test.copy()
+            pred_y[error_rows] = 1 - pred_y[error_rows]
+            classes = [0, 1]
+        else:
+            y_test = np.arange(20, dtype=float)
+            pred_y = y_test.copy()
+            pred_y[error_rows] += 3.0
+            classes = None
+        analyzer = PredictionsAnalyzer(pred_y, X_test, y_test,
+                                       ['feature'], [],
+                                       model_task=model_task,
+                                       classes=classes)
+        json_matrix = analyzer.compute_matrix(
+            ['feature'], None, None,
+            quantile_binning=quantile_binning, num_bins=4)
+        cells = json_matrix[MATRIX][0]
+        # rows with a missing value are left out, like in the 2D matrix
+        assert sum(cell[COUNT] for cell in cells) == 15
+        if model_task == ModelTask.CLASSIFICATION:
+            assert sum(cell[FALSE_COUNT] for cell in cells) == 1
+        else:
+            # only row 2 has a bin and an error (squared error 9)
+            metric_values = [cell[METRIC_VALUE] for cell in cells]
+            assert not any(np.isnan(metric_values))
+            total_squared_error = sum(cell[COUNT] * cell[METRIC_VALUE]
+                                      for cell in cells)
+            assert total_squared_error == pytest.approx(9.0)
 
     def test_matrix_filter_with_invalid_feature_names(self):
         X_train, X_test, y_train, y_test, feature_names = create_housing_data()
