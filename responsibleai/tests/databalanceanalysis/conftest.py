@@ -47,8 +47,11 @@ def adult_data_feature_balance_measures():
                     "1": -0.8738917288,
                 },
                 "LogLikelihoodRatio": {"0": 2.264674102, "1": 1.7462342396},
-                "TTest": {"0": -1.0210127581, "1": -0.3685341442},
-                "TTestPValue": {"0": 0.2466906059, "1": 0.3876079751},
+                # From the counts: 26048 rows, 6228 of them positive. Rows and
+                # positive rows: White 22270 and 5642, Other 3778 and 586,
+                # Male 17403 and 5303, Female 8645 and 925.
+                "TTest": {"0": 0.0923579919, "1": 0.2653275462},
+                "TTestPValue": {"0": 0.4706847025, "1": 0.4174457710},
             }
         )
     }
@@ -160,8 +163,11 @@ def expected_distribution_measures_ethnicity():
 @pytest.fixture(scope="session")
 def expected_feature_balance_measures_gender():
     # Note: Compared to SynapseML, this module does not compute n_pmi_y,
-    # n_pmi_xy, and s_pmi. However, this module does compute TTest and
-    # TTestPValue so their actual values are used.
+    # n_pmi_xy, and s_pmi. However, this module does compute TTestPValue.
+    # TTest: Male (2/9 - 4/9 * 3/9) / sqrt(4/9 * 3/9) = sqrt(3) / 9 and
+    # Female (1/9 - 3/9 * 3/9) / sqrt(3/9 * 3/9) = 0.
+    # TTestPValue: upper tail of t with 2 degrees of freedom (3 genders),
+    # 1/2 - t / (2 * sqrt(2 + t^2)) = 1/2 - 1 / (2 * sqrt(55)).
     return {
         "ClassA": "Male",
         "ClassB": "Female",
@@ -172,8 +178,8 @@ def expected_feature_balance_measures_gender():
         "JaccardIndex": 0.20000000000000004,
         "KendallRankCorrelation": 0.18801108758923135,
         "LogLikelihoodRatio": 0.6931471805599454,
-        "TTest": -0.1855414423,
-        "TTestPValue": 0.4349585786,
+        "TTest": 0.1924500897,
+        "TTestPValue": 0.4325800138,
     }
 
 

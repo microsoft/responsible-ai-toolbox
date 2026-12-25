@@ -179,6 +179,12 @@ def get_ttest_stat(
     this gets a value to be looked up on t-distribution.
     https://en.wikipedia.org/wiki/Student%27s_t-test
 
+    The statistic is (p(x, y) - p(x) * p(y)) / sqrt(p(x) * p(y)) for feature
+    x and positive outcome y, as in equation 65 of
+    https://arxiv.org/abs/2103.03417. It is 0 when the feature and the
+    positive outcome are independent, positive when they occur together more
+    often than that and negative when they do so less often.
+
     :param p_pos: The probability of the positive outcome in the dataset.
     :type p_pos: float
     :param p_feature: The probability of the feature in the dataset.
@@ -191,7 +197,9 @@ def get_ttest_stat(
     :return: The t-test statistic of the feature.
     :rtype: float
     """
-    return (p_pos - (p_feature * p_pos)) / np.sqrt(p_feature * p_pos)
+    return (p_pos_feature - (p_feature * p_pos)) / np.sqrt(
+        p_feature * p_pos
+    )
 
 
 def get_ttest_pvalue(metric: float, num_unique_vals: int) -> float:

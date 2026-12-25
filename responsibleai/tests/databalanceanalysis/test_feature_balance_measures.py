@@ -142,6 +142,48 @@ class TestFeatureBalanceMeasures:
         ]
         assert not missing_pairs.iloc[:, 3:].isna().any().any()
 
+    # Each group is (rows with the positive label, other rows). The p-value
+    # of a gap t between two groups is 1/2 - arctan(|t|) / pi.
+    @pytest.mark.parametrize(
+        "men,women,expected_gap,expected_p_value",
+        [
+            # (0.5 - 0.25) / 0.5 - (0 - 0.25) / 0.5
+            ((50, 0), (0, 50), 1.0, 0.25),
+            ((0, 50), (50, 0), -1.0, 0.25),
+            ((25, 25), (25, 25), 0.0, 0.5),
+            ((40, 40), (10, 10), 0.0, 0.5),
+            # (0.22 - 0.64 * 0.25) / 0.4 - (0.03 - 0.36 * 0.25) / 0.3
+            ((22, 42), (3, 33), 0.35, 0.3928330766),
+        ],
+        ids=[
+            "only-men-positive",
+            "only-women-positive",
+            "same-rate-equal-sizes",
+            "same-rate-unequal-sizes",
+            "different-rate-unequal-sizes",
+        ],
+    )
+    def test_ttest_measures_association_with_positive_label(
+        self, men, women, expected_gap, expected_p_value
+    ):
+        data = pd.DataFrame(
+            {
+                "gender": ["Male"] * sum(men) + ["Female"] * sum(women),
+                "label": (
+                    [1] * men[0] + [0] * men[1] +
+                    [1] * women[0] + [0] * women[1]
+                ),
+            }
+        )
+
+        result = FeatureBalanceMeasures(
+            cols_of_interest=["gender"], label_col="label", pos_label=1
+        ).measures(data).iloc[0]
+
+        assert (result["ClassA"], result["ClassB"]) == ("Male", "Female")
+        assert result["TTest"] == pytest.approx(expected_gap)
+        assert result["TTestPValue"] == pytest.approx(expected_p_value)
+
     def test_synthetic_data(
         self, synthetic_data, expected_feature_balance_measures_gender
     ):
