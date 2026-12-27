@@ -6,6 +6,7 @@ import importlib
 import numpy as np
 from packaging import version
 from sklearn.metrics import confusion_matrix
+from sklearn.utils.multiclass import unique_labels
 
 MODULE_NOT_INSTALLED_ERROR_MESSAGE = "{} is not installed. " \
     "Either install fairlearn or provide another fairness metric module."
@@ -53,40 +54,53 @@ def general_cm_wilson(a, b, digits_of_precision, z_score):
     True Positive Rate need to be out of total positive results
     """
     n = a + b
+    if n == 0:
+        return (None, None)
     return compute_wilson_bounds(a / n, n, digits_of_precision, z_score)
+
+
+def _binary_counts(y_true, y_pred):
+    # Match the score functions' positive label (1), even if it sorts first
+    # or the group contains just one class.
+    labels = unique_labels(y_true, y_pred)
+    if len(labels) == 1:
+        labels = [0, 1] if labels[0] == 1 else [labels[0], 1]
+    elif len(labels) == 2 and labels[0] == 1:
+        labels = labels[::-1]
+    return confusion_matrix(y_true, y_pred, labels=labels).ravel()
 
 
 def recall_wilson(y_true, y_pred):
     # aka True Positive Rate
     assert len(y_true) == len(y_pred)
-    tn, fp, fn, tp = confusion_matrix(y_true, y_pred).ravel()
+    tn, fp, fn, tp = _binary_counts(y_true, y_pred)
     return general_cm_wilson(tp, fn, digits_of_precision, z_score)
 
 
 def precision_wilson(y_true, y_pred):
     assert len(y_true) == len(y_pred)
-    tn, fp, fn, tp = confusion_matrix(y_true, y_pred).ravel()
+    tn, fp, fn, tp = _binary_counts(y_true, y_pred)
     return general_cm_wilson(tp, fp, digits_of_precision, z_score)
 
 
 def false_positive_rate_wilson(y_true, y_pred):
     # aka fall-out
     assert len(y_true) == len(y_pred)
-    tn, fp, fn, tp = confusion_matrix(y_true, y_pred).ravel()
+    tn, fp, fn, tp = _binary_counts(y_true, y_pred)
     return general_cm_wilson(fp, tn, digits_of_precision, z_score)
 
 
 def true_negative_rate_wilson(y_true, y_pred):
     # aka specificity
     assert len(y_true) == len(y_pred)
-    tn, fp, fn, tp = confusion_matrix(y_true, y_pred).ravel()
+    tn, fp, fn, tp = _binary_counts(y_true, y_pred)
     return general_cm_wilson(tn, fp, digits_of_precision, z_score)
 
 
 def false_negative_rate_wilson(y_true, y_pred):
     # aka miss rate
     assert len(y_true) == len(y_pred)
-    tn, fp, fn, tp = confusion_matrix(y_true, y_pred).ravel()
+    tn, fp, fn, tp = _binary_counts(y_true, y_pred)
     return general_cm_wilson(fn, tp, digits_of_precision, z_score)
 
 

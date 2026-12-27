@@ -157,22 +157,20 @@ class FairnessDashboard(Dashboard):
                     ][0].values()),
                 }}
                 if error_function_name in metric_method:
-                    group_by_error = metric_frame.by_group[error_function_name]
-                    bounds_list = list(group_by_error.to_dict().values())
-                    result["data"].update({
-                        "bounds": {
-                            "lower":
-                            metric_frame.overall[error_function_name][0],
-                            "upper":
-                            metric_frame.overall[error_function_name][1],
-                        },
-                        # [(x1, y1), (x2, y2), (x3, y3)...]
-                        "binBounds": [{
-                            "lower": bounds[0],
-                            "upper": bounds[1]
+                    lower, upper = metric_frame.overall[error_function_name]
+                    if lower is not None and upper is not None:
+                        result["data"]["bounds"] = {
+                            "lower": lower, "upper": upper
                         }
-                            for bounds in bounds_list]
-                    })
+
+                    # The UI expects one numeric interval per bin. Skipping
+                    # a bin would shift the rest, and null acts as zero.
+                    intervals = metric_frame.by_group[error_function_name]
+                    if all(lo is not None and hi is not None
+                           for lo, hi in intervals):
+                        result["data"]["binBounds"] = [
+                            {"lower": lo, "upper": hi} for lo, hi in intervals
+                        ]
                 return jsonify(result)
             except Exception as ex:
                 import sys
