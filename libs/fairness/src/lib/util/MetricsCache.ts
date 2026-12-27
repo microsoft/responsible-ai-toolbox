@@ -14,6 +14,11 @@ import { FairnessModes, fairnessOptions } from "./FairnessMetrics";
 export class MetricsCache {
   // Top index is featureBin index, second index is model index. Third string key is metricKey
   private cache: Array<Array<{ [key: string]: IMetricResponse }>>;
+  // Replacing rows in clearCache also invalidates their interval requests.
+  private readonly unavailableBounds = new WeakMap<
+    Record<string, IMetricResponse>,
+    Set<string>
+  >();
   public constructor(
     private featureCount: number,
     private numberOfModels: number,
@@ -38,17 +43,29 @@ export class MetricsCache {
     key: string,
     errorBarsEnabled: boolean
   ): Promise<IMetricResponse> {
-    let value = this.cache[featureIndex][modelIndex][key];
-    if ((!value || (!value.bounds && errorBarsEnabled)) && this.fetchMethod) {
+    const row = this.cache[featureIndex][modelIndex];
+    let value = row[key];
+    const needsBounds =
+      errorBarsEnabled &&
+      !value?.bounds &&
+      !this.unavailableBounds.get(row)?.has(key);
+    if ((!value || needsBounds) && this.fetchMethod) {
       value = await this.fetchMethod({
         binVector: binIndexVector,
         errorBarsEnabled,
         metricKey: key,
         modelIndex
       });
-      this.cache[featureIndex][modelIndex][key] = value;
+      if (errorBarsEnabled || !row[key]) {
+        row[key] = value;
+      }
+      if (errorBarsEnabled && value && !value.bounds) {
+        const keys = this.unavailableBounds.get(row) ?? new Set<string>();
+        keys.add(key);
+        this.unavailableBounds.set(row, keys);
+      }
     }
-    return this.cache[featureIndex][modelIndex][key];
+    return value;
   }
 
   public async getEqualizedOdds(
@@ -120,16 +137,13 @@ export class MetricsCache {
     }
 
     const metricKey = fairnessOptions[key].fairnessMetric;
-    let value = this.cache[featureIndex][modelIndex][metricKey];
-    if ((!value || (!value.bounds && errorBarsEnabled)) && this.fetchMethod) {
-      value = await this.fetchMethod({
-        binVector: binIndexVector,
-        errorBarsEnabled,
-        metricKey,
-        modelIndex
-      });
-      this.cache[featureIndex][modelIndex][metricKey] = value;
-    }
+    const value = await this.getMetric(
+      binIndexVector,
+      featureIndex,
+      modelIndex,
+      metricKey,
+      errorBarsEnabled
+    );
     if (!value || !value?.bins) {
       return { overall: Number.NaN };
     }
