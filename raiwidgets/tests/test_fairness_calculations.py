@@ -1,10 +1,15 @@
 # Copyright (c) Microsoft Corporation
 # Licensed under the MIT License.
 
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
+from flask import Flask
 from pytest import approx
 
+from raiwidgets.dashboard import Dashboard
+from raiwidgets.fairness_dashboard import FairnessDashboard
 from raiwidgets.fairness_metric_calculation import (compute_wilson_bounds,
                                                     false_negative_rate_wilson,
                                                     false_positive_rate_wilson,
@@ -40,6 +45,65 @@ def test_recall_wilson(sample_binary_data):
 def test_precision_wilson(sample_binary_data):
     y_true, y_pred = sample_binary_data
     assert precision_wilson(y_true, y_pred) == (0.3, 0.9032)
+
+
+@pytest.mark.parametrize("negative_label", [-1, 0, 2])
+def test_wilson_uses_positive_label_one(negative_label):
+    y_true = [1] * 20 + [negative_label] * 80
+    y_pred = [1] * 4 + [negative_label] * 96
+
+    assert recall_wilson(y_true, y_pred) == compute_wilson_bounds(4 / 20, 20)
+    assert precision_wilson(y_true, y_pred) == compute_wilson_bounds(1, 4)
+
+
+def test_wilson_all_positive_group():
+    positive = [1] * 4
+    expected = compute_wilson_bounds(1, 4)
+    assert recall_wilson(positive, positive) == expected
+    assert precision_wilson(positive, positive) == expected
+    assert false_negative_rate_wilson(positive, positive) == \
+        compute_wilson_bounds(0, 4)
+    assert false_positive_rate_wilson(positive, positive) == (None, None)
+    assert true_negative_rate_wilson(positive, positive) == (None, None)
+
+
+def test_wilson_all_negative_group():
+    negative = [0] * 4
+    assert recall_wilson(negative, negative) == (None, None)
+    assert precision_wilson(negative, negative) == (None, None)
+    assert false_negative_rate_wilson(negative, negative) == (None, None)
+    assert false_positive_rate_wilson(negative, negative) == \
+        compute_wilson_bounds(0, 4)
+    assert true_negative_rate_wilson(negative, negative) == \
+        compute_wilson_bounds(1, 4)
+
+
+@pytest.mark.parametrize("labels, has_global, has_bins", [
+    ([1, 0, 1, 0], True, True),
+    ([1, 1, 0, 0], True, False),
+    ([0, 0, 0, 0], False, False),
+])
+def test_dashboard_wilson_bounds(monkeypatch, labels, has_global, has_bins):
+    app = Flask(__name__)
+
+    def init_without_server(self, model_data, **kwargs):
+        self.model_data = model_data
+        self._service = SimpleNamespace(app=app)
+
+    monkeypatch.setattr(Dashboard, "__init__", init_without_server)
+    groups = [0, 0, 1, 1]
+    FairnessDashboard(sensitive_features=groups, y_true=labels, y_pred=labels)
+    response = app.test_client().post("/metrics", json={
+        "binVector": groups, "metricKey": "recall_score", "modelIndex": 0
+    })
+    data = response.get_json()["data"]
+    assert len(data["bins"]) == 2
+    assert ("bounds" in data) == has_global
+    assert ("binBounds" in data) == has_bins
+    if has_global:
+        assert data["bounds"] == {"lower": 0.3424, "upper": 1.0}
+    if has_bins:
+        assert data["binBounds"] == [{"lower": 0.2065, "upper": 1.0}] * 2
 
 
 def test_false_positive_rate_wilson(sample_binary_data):
