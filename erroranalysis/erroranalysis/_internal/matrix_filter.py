@@ -233,6 +233,7 @@ def compute_matrix_on_dataset(analyzer, features, dataset,
             else pred_y)
     # construct matrix
     matrix = []
+    fill_value = None
     if len(dataset_sub_names) == 2:
         feat1 = dataset_sub_names[0]
         feat2 = dataset_sub_names[1]
@@ -299,11 +300,12 @@ def compute_matrix_on_dataset(analyzer, features, dataset,
                                        values=list(zip(df_err[TRUE_Y],
                                                        df_err[PRED_Y])),
                                        aggfunc=aggfunc._agg_func_pair)
-            fill_matrix_nulls(matrix_total, aggfunc._fill_na_value())
-            fill_matrix_nulls(matrix_error, aggfunc._fill_na_value())
+            fill_value = aggfunc._fill_na_value()
+            fill_matrix_nulls(matrix_total, fill_value)
+            fill_matrix_nulls(matrix_error, fill_value)
         matrix = matrix_2d(categories1, categories2,
                            matrix_total, matrix_error,
-                           metric)
+                           metric, fill_value)
     else:
         feat1 = dataset_sub_names[0]
         unique_count1 = len(df[feat1].unique())
@@ -357,8 +359,9 @@ def compute_matrix_on_dataset(analyzer, features, dataset,
             agg_func = {'metric_values': aggfunc._agg_func_grouped}
             counts_err = grouped.agg(agg_func)
             counts_err = counts_err.values.ravel()
+            fill_value = aggfunc._fill_na_value()
         matrix = matrix_1d(categories, val_err, counts,
-                           counts_err, metric)
+                           counts_err, metric, fill_value)
     return matrix
 
 
@@ -777,7 +780,7 @@ def _get_agg_func(metric, classes, true_y, pred_y):
 
 
 def matrix_2d(categories1, categories2, matrix_counts,
-              matrix_err_counts, metric):
+              matrix_err_counts, metric, fill_value=None):
     """Constructs a 2D matrix.
 
     The matrix is in a dictionary format which can then be saved to JSON.
@@ -792,6 +795,9 @@ def matrix_2d(categories1, categories2, matrix_counts,
     :type matrix_err_counts: numpy.ndarray
     :param metric: The calculated metric.
     :type metric: str
+    :param fill_value: The aggregated values to use for a cell of a category
+        without any rows. Only used for multi-aggregation metrics.
+    :type fill_value: (int, list, list, list, list, int)
     :returns: The 2D matrix dictionary.
     :rtype: dict
     """
@@ -818,18 +824,15 @@ def matrix_2d(categories1, categories2, matrix_counts,
                 if index_exists_err and col_exists_err:
                     false_count = int(matrix_err_counts.loc[cat1, cat2])
             elif is_multi_agg:
-                tp_sum = []
-                fp_sum = []
-                fn_sum = []
-                tn_sum = []
-                metric_value = 0
+                cell_values = fill_value
                 if index_exists_err and col_exists_err:
-                    metric_value = float(matrix_err_counts.loc[cat1, cat2][0])
-                    tp_sum = matrix_err_counts.loc[cat1, cat2][1]
-                    fp_sum = matrix_err_counts.loc[cat1, cat2][2]
-                    fn_sum = matrix_err_counts.loc[cat1, cat2][3]
-                    tn_sum = matrix_err_counts.loc[cat1, cat2][4]
-                    error = float(matrix_err_counts.loc[cat1, cat2][5])
+                    cell_values = matrix_err_counts.loc[cat1, cat2]
+                metric_value = float(cell_values[0])
+                tp_sum = cell_values[1]
+                fp_sum = cell_values[2]
+                fn_sum = cell_values[3]
+                tn_sum = cell_values[4]
+                error = float(cell_values[5])
             else:
                 metric_value = 0
                 if index_exists_err and col_exists_err:
@@ -885,7 +888,7 @@ def matrix_2d(categories1, categories2, matrix_counts,
 
 
 def matrix_1d(categories, values_err, counts, counts_err,
-              metric):
+              metric, fill_value=None):
     """Constructs a 1D matrix.
 
     The matrix is in a dictionary format which can then be saved to JSON.
@@ -900,6 +903,9 @@ def matrix_1d(categories, values_err, counts, counts_err,
     :type counts_err: list
     :param metric: The calculated metric.
     :type metric: str
+    :param fill_value: The aggregated values to use for a cell of a category
+        without any rows. Only used for multi-aggregation metrics.
+    :type fill_value: (int, list, list, list, list, int)
     :returns: The 1D matrix dictionary.
     :rtype: dict
     """
@@ -918,21 +924,17 @@ def matrix_1d(categories, values_err, counts, counts_err,
                 METRIC_NAME: metric_to_display_name[metric]
             })
         elif is_multi_agg_metric(metric):
-            tp_sum = []
-            fp_sum = []
-            fn_sum = []
-            tn_sum = []
-            metric_value = 0
-            error = 0
+            cell_values = fill_value
             if cat in values_err:
-                metric_value = float(counts_err[col_idx][0])
-                tp_sum = counts_err[col_idx][1]
-                fp_sum = counts_err[col_idx][2]
-                fn_sum = counts_err[col_idx][3]
-                tn_sum = counts_err[col_idx][4]
-                error = float(counts_err[col_idx][5])
-                if math.isnan(metric_value):
-                    metric_value = 0.0
+                cell_values = counts_err[col_idx]
+            metric_value = float(cell_values[0])
+            tp_sum = cell_values[1]
+            fp_sum = cell_values[2]
+            fn_sum = cell_values[3]
+            tn_sum = cell_values[4]
+            error = float(cell_values[5])
+            if math.isnan(metric_value):
+                metric_value = 0.0
             matrix_row.append({
                 METRIC_VALUE: metric_value,
                 TP: tp_sum,
