@@ -12,9 +12,10 @@ from erroranalysis._internal.constants import (ARG, COLUMN, METHOD, ROW_INDEX,
                                                metric_to_display_name,
                                                precision_metrics,
                                                recall_metrics)
-from erroranalysis._internal.error_analyzer import ModelAnalyzer
+from erroranalysis._internal.error_analyzer import (ModelAnalyzer,
+                                                    PredictionsAnalyzer)
 from erroranalysis._internal.matrix_filter import (CATEGORY1, CATEGORY2, COUNT,
-                                                   FALSE_COUNT, FN, FP,
+                                                   ERROR, FALSE_COUNT, FN, FP,
                                                    INTERVAL_MAX, INTERVAL_MIN,
                                                    MATRIX, METRIC_NAME,
                                                    METRIC_VALUE, TN, TP,
@@ -355,6 +356,66 @@ class TestMatrixFilter(object):
         feat1 = 'a'
         binned_data = bin_data(df, feat1, 2)
         assert binned_data.cat.categories[1].right == max_val
+
+    @pytest.mark.parametrize('features', [['gap', 'group'],
+                                          ['group', 'gap'],
+                                          ['gap']])
+    @pytest.mark.parametrize(('metric', 'num_classes'), [
+        (Metrics.PRECISION_SCORE, 2),
+        (Metrics.RECALL_SCORE, 2),
+        (Metrics.F1_SCORE, 2),
+        (Metrics.ACCURACY_SCORE, 2),
+        (Metrics.MACRO_F1_SCORE, 3)])
+    def test_matrix_filter_empty_bins(self, features, metric, num_classes):
+        # The two middle equal width bins of the first feature have no rows
+        X_test = pd.DataFrame({
+            'gap': np.concatenate([np.arange(10.), np.arange(91., 101.)]),
+            'group': np.tile([0, 1], 10)})
+        y_test = np.arange(20) % num_classes
+        pred_y = y_test.copy()
+        error_rows = [1, 2, 13, 14, 16]
+        pred_y[error_rows] = (pred_y[error_rows] + 1) % num_classes
+        analyzer = PredictionsAnalyzer(pred_y, X_test, y_test,
+                                       list(X_test.columns), [],
+                                       model_task=ModelTask.CLASSIFICATION,
+                                       metric=metric,
+                                       classes=list(range(num_classes)))
+        matrix = analyzer.compute_matrix(features, None, None, num_bins=4)
+        cells = [cell for row in matrix[MATRIX] for cell in row]
+        empty_cells = [cell for cell in cells if cell[COUNT] == 0]
+        assert len(empty_cells) == 2 * len(features)
+        # for binary metrics there are only counts for the positive class
+        zeros = [0] if num_classes == 2 else [0] * num_classes
+        for cell in empty_cells:
+            assert cell[ERROR] == 0
+            assert cell[METRIC_VALUE] == 0
+            for counts in (TP, FP, FN, TN):
+                assert cell[counts] == zeros
+        assert sum(cell[ERROR] for cell in cells) == len(error_rows)
+
+    @pytest.mark.parametrize('metric', [Metrics.ERROR_RATE,
+                                        Metrics.PRECISION_SCORE,
+                                        Metrics.ACCURACY_SCORE])
+    def test_matrix_filter_bin_with_only_missing_values(self, metric):
+        # The second feature is missing on all rows in the first cell's row
+        first = np.arange(20.)
+        second = np.arange(20.)
+        second[15:] = np.nan
+        X_test = pd.DataFrame({'first': first, 'second': second})
+        y_test = np.tile([0, 1], 10)
+        pred_y = y_test.copy()
+        error_rows = [2, 3, 7]
+        pred_y[error_rows] = 1 - pred_y[error_rows]
+        analyzer = PredictionsAnalyzer(pred_y, X_test, y_test,
+                                       list(X_test.columns), [],
+                                       model_task=ModelTask.CLASSIFICATION,
+                                       metric=metric, classes=[0, 1])
+        matrix = analyzer.compute_matrix(['first', 'second'], None, None,
+                                         num_bins=4)
+        cells = [cell for row in matrix[MATRIX] for cell in row]
+        assert sum(cell[COUNT] for cell in cells) == 15
+        error_key = FALSE_COUNT if metric == Metrics.ERROR_RATE else ERROR
+        assert sum(cell[error_key] for cell in cells) == len(error_rows)
 
     def test_matrix_filter_with_invalid_feature_names(self):
         X_train, X_test, y_train, y_test, feature_names = create_housing_data()
