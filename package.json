@@ -162,7 +162,7 @@
     "prettier": "2.5.1",
     "prettier-plugin-packagejson": "2.2.5",
     "raw-loader": "^4.0.2",
-    "semver": "7.8.5",
+    "semver": "7.8.6",
     "serve": "11.3.2",
     "stream-browserify": "3.0.0",
     "ts-jest": "29.4.5",
