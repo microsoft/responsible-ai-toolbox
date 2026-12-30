@@ -27,7 +27,7 @@ from erroranalysis._internal.metrics import (encode_classification_labels,
                                              metric_to_func,
                                              resolve_analyzer_classes,
                                              validate_ordered_classes)
-from erroranalysis._internal.process_categoricals import process_categoricals
+from erroranalysis._internal.process_categoricals import encode_with_categories
 from erroranalysis._internal.utils import (classification_labels_equal,
                                            coerce_integer_array,
                                            compute_classification_diff,
@@ -411,14 +411,13 @@ def get_surrogate_booster_local(filtered_df, analyzer, is_model_analyzer,
 
     if analyzer.categorical_features:
         # Inplace replacement of columns
-        if len(input_data) != len(analyzer.string_indexed_data):
-            _, _, _, string_indexed_data = \
-                process_categoricals(
-                    all_feature_names=analyzer._feature_names,
-                    categorical_features=analyzer._categorical_features,
-                    dataset=input_data)
-        else:
-            string_indexed_data = analyzer.string_indexed_data
+        # Use the categories of the full dataset, since the tree nodes refer
+        # to them and the cohort may not contain all of them.
+        string_indexed_data = encode_with_categories(
+            all_feature_names=analyzer.feature_names,
+            categorical_features=analyzer.categorical_features,
+            dataset=filtered_df.drop(columns=dropped_cols),
+            categories=analyzer.categories)
         for idx, c_i in enumerate(analyzer.categorical_indexes):
             input_data[:, c_i] = string_indexed_data[:, idx]
     dataset_sub_features = input_data[:, indexes]

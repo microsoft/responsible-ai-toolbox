@@ -30,6 +30,8 @@ this file to understand what changed.
   - Embed dashboard configuration and model data in served dashboard pages as
     escaped string literals, so values such as feature names that contain
     backticks, `${` or `</script>` are handled as data.
+  - Fix the error analysis tree naming and filtering by the wrong categories
+    of categorical features when a cohort does not contain all of them.
 - other
 
 ## v0.37.0

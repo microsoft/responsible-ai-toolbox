@@ -22,6 +22,7 @@ from erroranalysis._internal.constants import (ARG, COLUMN, COMPOSITE_FILTERS,
                                                regression_metrics)
 from erroranalysis._internal.error_analyzer import (ModelAnalyzer,
                                                     PredictionsAnalyzer)
+from erroranalysis._internal.process_categoricals import encode_with_categories
 from erroranalysis._internal.surrogate_error_tree import (
     TreeSide, cache_subtree_features, compute_error_tree,
     create_surrogate_model, get_categorical_info, get_max_split_index,
@@ -177,6 +178,78 @@ class TestSurrogateErrorTree(object):
         run_error_analyzer(model, X_test, y_test, list(X_train.columns),
                            analyzer_type, categorical_features,
                            filters=filters)
+
+    @pytest.mark.parametrize('analyzer_type', [AnalyzerType.MODEL,
+                                               AnalyzerType.PREDICTIONS])
+    @pytest.mark.parametrize('as_pandas', [True, False])
+    def test_error_tree_names_categories_missing_from_cohort(
+            self, analyzer_type, as_pandas):
+        # the cohort does not contain the first category "a" of "letter"
+        letters = np.tile(['a', 'b', 'c', 'd'], 100)
+        X = pd.DataFrame({
+            'letter': letters,
+            'group': np.where(letters == 'a', 'x', 'y')})
+        feature_names = list(X.columns)
+        if not as_pandas:
+            X = X.to_numpy()
+        true_y = np.zeros(len(letters), dtype=int)
+
+        class OnlyWrongForLetterC:
+            def predict(self, X):
+                return (np.asarray(X)[:, 0] == 'c').astype(int)
+
+        model = OnlyWrongForLetterC()
+        if analyzer_type == AnalyzerType.MODEL:
+            analyzer = ModelAnalyzer(
+                model, X, true_y, feature_names, feature_names,
+                model_task=ModelTask.CLASSIFICATION)
+        else:
+            analyzer = PredictionsAnalyzer(
+                model.predict(X), X, true_y, feature_names, feature_names,
+                model_task=ModelTask.CLASSIFICATION)
+        cohort = [{ARG: [1],
+                   COLUMN: 'group',
+                   METHOD: CohortFilterMethods.METHOD_INCLUDES}]
+
+        tree = analyzer.compute_error_tree(['letter'], cohort, None)
+
+        nodes = {node['condition']: node for node in tree}
+        assert set(nodes) == {None, 'letter == c', 'letter != c'}
+        assert nodes['letter == c'][ERROR] == 100
+        assert nodes['letter != c'][ERROR] == 0
+        # the filter of each node selects the rows that the node describes
+        for condition in ('letter == c', 'letter != c'):
+            node = nodes[condition]
+            node_filter = {ARG: [int(arg) for arg in node[ARG]],
+                           COLUMN: 'letter',
+                           METHOD: node[METHOD]}
+            rows = filter_from_cohort(analyzer, cohort + [node_filter], None)
+            assert len(rows) == node[SIZE]
+
+    def test_error_tree_on_dataset_in_another_order(self):
+        letters = np.tile(['a', 'b', 'c', 'd'], 100)
+        X = pd.DataFrame({'letter': letters})
+        true_y = np.zeros(len(letters), dtype=int)
+        pred_y = (letters == 'c').astype(int)
+        analyzer = PredictionsAnalyzer(
+            pred_y, X, true_y, ['letter'], ['letter'],
+            model_task=ModelTask.CLASSIFICATION)
+        dataset = X.assign(**{TRUE_Y: true_y, PRED_Y: pred_y,
+                              ROW_INDEX: np.arange(len(letters))})
+
+        tree = analyzer.compute_error_tree_on_dataset(
+            ['letter'], dataset.sort_values('letter', ascending=False))
+
+        errors = {node['condition']: node[ERROR] for node in tree}
+        assert errors == {None: 100, 'letter == c': 100, 'letter != c': 0}
+
+    def test_encode_with_categories(self):
+        dataset = pd.DataFrame({
+            'number': [1, 2, 3],
+            'letter': pd.Series(['c', np.nan, 'new'], dtype=object)})
+        encoded = encode_with_categories(
+            ['number', 'letter'], ['letter'], dataset, [['a', 'b', 'c']])
+        np.testing.assert_array_equal(encoded, [[2], [np.nan], [-1]])
 
     def test_large_data_surrogate_error_tree(self):
         # validate tree trains quickly for large data
